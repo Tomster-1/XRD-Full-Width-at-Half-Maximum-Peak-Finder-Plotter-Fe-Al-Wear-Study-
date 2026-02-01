@@ -1,0 +1,152 @@
+import pandas as pd
+import math
+path = r"C:\Users\tommy\Downloads\data.csv.xlsx"
+df = pd.read_excel(path)
+df = df.iloc[:, :10]
+df.columns = [
+ "Fe_after_angle", "Fe_after_psd",
+ "Fe_before_angle", "Fe_before_psd",
+ "Al_after_angle", "Al_after_psd",
+ "Al_before_angle", "Al_before_psd",
+ "Identified_Peaks", "Pos"] # rename columns
+ # find the half-maximum line
+ # half = bg + (Imax - bg)/2
+ half = bg + (peak_int - bg)/2
+# find the half-max crossing on both sides
+ idxs = list(sub.index)
+ peak_i = idxs.index(idx_max)
+ #LEFT SIDE!!!! of the peak
+ for i in range(peak_i,0,-1):
+ i1 = idxs[i]
+ i2 = idxs[i-1]
+ x1,y1 = sub.loc[i1,"Angle"], sub.loc[i1,"Counts"]
+ x2,y2 = sub.loc[i2,"Angle"],sub.loc[i2,"Counts"]
+ # check if half-max is between y1 and y2
+ if (y1-half) * (y2-half) <= 0:
+ # Linear interpolation
+ left= x1+(half-y1)*(x2 - x1)/(y2 - y1)
+ break #ends i loop
+ # RIGHT side of peak
+ for i in range(peak_i, len(idxs)-1):
+ i1 = idxs[i]
+ i2 = idxs[i+1]
+ x1,y1 = sub.loc[i1,"Angle"], sub.loc[i1,"Counts"]
+ x2,y2 = sub.loc[i2,"Angle"], sub.loc[i2,"Counts"]
+ # check if half-max is between y1 and y2
+ if (y1 - half) * (y2 - half) <= 0:
+ # Linear interpolation
+ right = x1 + (half - y1) * (x2 - x1) / (y2 - y1)
+ break # break loop
+ # Final FWHM (in terms of 2θ)
+ return right-left
+#manually identifed peaks from Excel dataset and plots
+# (could've just used python but did it manually before realising i need py
+program)
+# Fe AFTER
+Fe_after_110_angle = 44.6602
+Fe_after_200_angle = 64.9764
+# Fe BERORE
+Fe_before_110_angle = 44.7598
+Fe_before_200_angle = 65.1755
+# Al AFTER
+Al_after_111_angle = 38.3363
+Al_after_200_angle = 44.5606
+Al_after_220_angle = 64.8768
+# Al BEFORE
+Al_before_111_angle = 38.4359
+Al_before_200_angle = 44.7100
+Al_before_220_angle = 65.0759
+# compute FWHMs based on identified peaks (exact values from visually
+inspecting & labelling peaks)
+# fe before & after wear
+Fe_before_110 = compute_fwhm_bg(df["Fe_before_angle"], df["Fe_before_psd"],
+Fe_before_110_angle)
+Fe_before_200 = compute_fwhm_bg(df["Fe_before_angle"], df["Fe_before_psd"],
+Fe_before_200_angle)
+Fe_after_110 = compute_fwhm_bg(df["Fe_after_angle"], df["Fe_after_psd"],
+Fe_after_110_angle) # after
+Fe_after_200 = compute_fwhm_bg(df["Fe_after_angle"], df["Fe_after_psd"],
+Fe_after_200_angle, window = 0.3)
+# Fe after 200 peak is extremely weak and buried in background noise, hence
+we used a narrowed window to find it.
+# Al before & after wear
+Al_before_111 = compute_fwhm_bg(df["Al_before_angle"], df["Al_before_psd"],
+Al_before_111_angle)
+Al_before_200 = compute_fwhm_bg(df["Al_before_angle"], df["Al_before_psd"],
+Al_before_200_angle)
+Al_before_220 = compute_fwhm_bg(df["Al_before_angle"], df["Al_before_psd"],
+Al_before_220_angle)
+Al_after_111 = compute_fwhm_bg(df["Al_after_angle"], df["Al_after_psd"],
+Al_after_111_angle) #after
+Al_after_200 = compute_fwhm_bg(df["Al_after_angle"], df["Al_after_psd"],
+Al_after_200_angle)
+Al_after_220 = compute_fwhm_bg(df["Al_after_angle"], df["Al_after_psd"],
+Al_after_220_angle)
+#Final printout
+print(f"Fe BEFORE (110): {Fe_before_110} ≈ {Fe_before_110:.3f}")
+print(f"Fe BEFORE (200): {Fe_before_200} ≈ {Fe_before_200:.3f}")
+print()
+print(f"Fe AFTER (110): {Fe_after_110} ≈ {Fe_after_110:.3f}")
+print(f"Fe AFTER (200): {Fe_after_200} ≈ {Fe_after_200:.3f}")
+print()
+print(f"Al BEFORE (111): {Al_before_111} ≈ {Al_before_111:.3f}")
+print(f"Al BEFORE (200): {Al_before_200} ≈ {Al_before_200:.3f}")
+print(f"Al BEFORE (220): {Al_before_220} ≈ {Al_before_220:.3f}")
+print()
+print(f"Al AFTER (111): {Al_after_111} ≈ {Al_after_111:.3f}")
+print(f"Al AFTER (200): {Al_after_200} ≈ {Al_after_200:.3f}")
+print(f"Al AFTER (220): {Al_after_220} ≈ {Al_after_220:.3f}")
+import matplotlib.pyplot as plt
+#create plots for transparancy and verfication that FWHMs are being taken
+reasonably (had to edit fe after 200 window, noise)
+def plot_peak(angles, counts, peak_angle, fwhm, label, window=1): # easier
+to mnake a function here
+ # cut the window
+ sub = pd.DataFrame({"Angle": angles, "Counts": counts})
+ sub = sub[(sub["Angle"] >= peak_angle - window) & (sub["Angle"] <=
+peak_angle + window)]
+ sub = sub.sort_values("Angle")
+ # background (same as compute_fwhm_bg)
+ bg = sub["Counts"].nsmallest(5).mean()
+ # peak & half-max
+ peak_int = sub["Counts"].max()
+ half = bg + (peak_int - bg)/2
+ #peak Plotting
+ plt.figure(figsize=(7,4)) # seems good
+ plt.plot(sub["Angle"], sub["Counts"], label="Raw Data")
+ plt.axhline(half, color='red', linestyle='--', label="Half-max")
+ plt.axvline(peak_angle - fwhm/2, color='green', linestyle='--')
+ plt.axvline(peak_angle + fwhm/2, color='green', linestyle='--')
+ plt.title(f"{label} | Peak = {peak_angle:.3f}° | FWHM = {fwhm:.3f}°")
+ plt.xlabel("2θ (°)")
+ plt.ylabel("Counts")
+ plt.legend()
+ plt.tight_layout()
+ import os
+ os.makedirs("xrd_plots", exist_ok=True)
+ file_path = os.path.join("xrd_plots", f"{label}.png")
+ plt.savefig(file_path, dpi=300)
+ plt.close()
+# call function to plot
+# Fe before & after wear
+plot_peak(df["Fe_before_angle"], df["Fe_before_psd"], Fe_before_110_angle,
+Fe_before_110, "Fe BEFORE (110)")
+plot_peak(df["Fe_before_angle"], df["Fe_before_psd"], Fe_before_200_angle,
+Fe_before_200, "Fe BEFORE (200)")
+plot_peak(df["Fe_after_angle"], df["Fe_after_psd"], Fe_after_110_angle,
+Fe_after_110, "Fe AFTER (110)")
+plot_peak(df["Fe_after_angle"], df["Fe_after_psd"], Fe_after_200_angle,
+Fe_after_200, "Fe AFTER (200)")
+# Al before & after wear
+plot_peak(df["Al_before_angle"], df["Al_before_psd"], Al_before_111_angle,
+Al_before_111, "Al BEFORE (111)")
+plot_peak(df["Al_before_angle"], df["Al_before_psd"], Al_before_200_angle,
+Al_before_200, "Al BEFORE (200)")
+plot_peak(df["Al_before_angle"], df["Al_before_psd"], Al_before_220_angle,
+Al_before_220, "Al BEFORE (220)")
+plot_peak(df["Al_after_angle"], df["Al_after_psd"], Al_after_111_angle,
+Al_after_111, "Al AFTER (111)")
+plot_peak(df["Al_after_angle"], df["Al_after_psd"], Al_after_200_angle,
+Al_after_200, "Al AFTER (200)")
+plot_peak(df["Al_after_angle"], df["Al_after_psd"], Al_after_220_angle,
+Al_after_220, "Al AFTER (220)")
